@@ -1,0 +1,1470 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#eef4fb" />
+<title>TTS 天气 / 签到播报盒 · 控制台</title>
+<style>
+  :root {
+    --canvas-top: #f2f6fc;
+    --canvas-mid: #eaf1fb;
+    --canvas-bot: #f5f2fa;
+
+    /* Apple Liquid Glass Light surfaces */
+    --glass-nav: rgba(255, 255, 255, 0.72);
+    --glass-card-top: rgba(255, 255, 255, 0.80);
+    --glass-card-bot: rgba(255, 255, 255, 0.56);
+    --glass-well: rgba(255, 255, 255, 0.62);
+    --glass-well-subtle: rgba(240, 245, 252, 0.72);
+    --glass-input: rgba(255, 255, 255, 0.86);
+    --glass-chip: rgba(255, 255, 255, 0.74);
+
+    /* Specular glass borders & shadows */
+    --border-outer: rgba(255, 255, 255, 0.92);
+    --border-hairline: rgba(15, 23, 42, 0.08);
+    --border-strong: rgba(15, 23, 42, 0.14);
+    --shadow-nav: 0 12px 34px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    --shadow-card: 0 16px 40px rgba(15, 23, 42, 0.055), 0 2px 6px rgba(15, 23, 42, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    --shadow-pill: 0 4px 12px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    --shadow-primary: 0 8px 20px rgba(0, 122, 255, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+    --shadow-success: 0 8px 18px rgba(40, 167, 69, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+
+    /* High-contrast light typography */
+    --ink: #1d1d1f;
+    --ink-secondary: #495264;
+    --ink-muted: #667085;
+
+    /* Apple System Semantic Colors */
+    --blue: #007aff;
+    --blue-deep: #0062d6;
+    --blue-soft: rgba(0, 122, 255, 0.11);
+    --green: #1e8e3e;
+    --green-dot: #34c759;
+    --green-soft: rgba(52, 199, 89, 0.13);
+    --amber: #b45309;
+    --amber-dot: #ff9500;
+    --amber-soft: rgba(255, 149, 0, 0.14);
+    --red: #c92a2a;
+    --red-dot: #ff3b30;
+    --red-soft: rgba(255, 59, 48, 0.11);
+    --indigo: #5856d6;
+
+    --radius-xl: 26px;
+    --radius-lg: 20px;
+    --radius-md: 14px;
+    --radius-pill: 999px;
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  body {
+    margin: 0;
+    position: relative;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    line-height: 1.55;
+    background: linear-gradient(180deg, var(--canvas-top) 0%, var(--canvas-mid) 50%, var(--canvas-bot) 100%);
+    padding-bottom: max(48px, env(safe-area-inset-bottom));
+  }
+  .ambient-canvas {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(680px 480px at 8% 4%, rgba(56, 189, 248, 0.26), transparent 64%),
+      radial-gradient(640px 480px at 92% 8%, rgba(99, 102, 241, 0.17), transparent 62%),
+      radial-gradient(560px 460px at 50% 48%, rgba(255, 255, 255, 0.72), transparent 66%),
+      radial-gradient(640px 480px at 14% 92%, rgba(52, 211, 153, 0.19), transparent 64%),
+      radial-gradient(600px 460px at 88% 90%, rgba(251, 191, 36, 0.17), transparent 62%);
+  }
+
+  .wrap {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: max(18px, env(safe-area-inset-top)) 18px 28px;
+  }
+
+  /* Floating Apple Liquid Glass Top Bar */
+  .topbar {
+    position: sticky;
+    top: 12px;
+    z-index: 40;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--glass-nav);
+    backdrop-filter: blur(28px) saturate(190%);
+    -webkit-backdrop-filter: blur(28px) saturate(190%);
+    border: 1px solid var(--border-outer);
+    box-shadow: var(--shadow-nav);
+    border-radius: var(--radius-xl);
+    padding: 14px 20px;
+    margin-bottom: 18px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-width: 240px;
+  }
+  .brand-orb {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 14px;
+    background: linear-gradient(145deg, #2da4ff 0%, #007aff 56%, #5856d6 100%);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 8px 18px rgba(0, 122, 255, 0.30), inset 0 1px 1px rgba(255, 255, 255, 0.55);
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+  }
+  .brand p {
+    margin: 2px 0 0;
+    font-size: 0.80rem;
+    color: var(--ink-secondary);
+  }
+
+  .top-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .pill-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--radius-pill);
+    font-size: 0.80rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    background: var(--glass-well);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: var(--shadow-pill);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #94a3b8;
+    flex-shrink: 0;
+  }
+  .dot.ok { background: var(--green-dot); box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.22); }
+  .dot.warn { background: var(--amber-dot); box-shadow: 0 0 0 3px rgba(255, 149, 0, 0.22); }
+  .dot.err { background: var(--red-dot); box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.20); }
+
+  /* Bento Grid */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .col-12 { grid-column: span 12; }
+  .col-8 { grid-column: span 8; }
+  .col-7 { grid-column: span 7; }
+  .col-6 { grid-column: span 6; }
+  .col-5 { grid-column: span 5; }
+  .col-4 { grid-column: span 4; }
+
+  @media (max-width: 960px) {
+    .col-8, .col-7, .col-6, .col-5, .col-4 { grid-column: span 12; }
+  }
+
+  /* Liquid Glass Card */
+  .card {
+    position: relative;
+    background: linear-gradient(155deg, var(--glass-card-top) 0%, var(--glass-card-bot) 100%);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid var(--border-outer);
+    border-radius: var(--radius-xl);
+    padding: 20px 22px;
+    box-shadow: var(--shadow-card);
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.9), rgba(15, 23, 42, 0.06) 55%, rgba(255, 255, 255, 0.65));
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .card-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0;
+    font-size: 1.02rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+  .icon-badge {
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+    display: inline-grid;
+    place-items: center;
+    background: var(--blue-soft);
+    color: var(--blue);
+    flex-shrink: 0;
+  }
+  .icon-badge.green { background: var(--green-soft); color: var(--green); }
+  .icon-badge.amber { background: var(--amber-soft); color: var(--amber); }
+  .icon-badge.indigo { background: rgba(88, 86, 214, 0.12); color: var(--indigo); }
+
+  .card-sub {
+    font-size: 0.80rem;
+    color: var(--ink-muted);
+    font-weight: 500;
+  }
+
+  /* Inputs & Form Elements */
+  input, select, textarea {
+    width: 100%;
+    background: var(--glass-input);
+    color: var(--ink);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 10px 13px;
+    font-size: 0.93rem;
+    font-family: inherit;
+    min-height: 42px;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+  }
+  select {
+    cursor: pointer;
+  }
+  textarea {
+    resize: vertical;
+    min-height: 86px;
+    line-height: 1.55;
+  }
+  input::placeholder, textarea::placeholder {
+    color: #8a94a6;
+  }
+  input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--blue);
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 0 0 4px rgba(0, 122, 255, 0.14);
+  }
+  input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    min-height: 18px;
+    accent-color: var(--blue);
+    cursor: pointer;
+    margin: 0;
+  }
+
+  /* Apple Liquid Glass Buttons */
+  .btn {
+    appearance: none;
+    border: 1px solid rgba(15, 23, 42, 0.10);
+    background: rgba(255, 255, 255, 0.82);
+    color: var(--ink);
+    min-height: 42px;
+    padding: 0 16px;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    font-size: 0.87rem;
+    font-weight: 600;
+    font-family: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    box-shadow: var(--shadow-pill);
+    transition: transform 0.2s var(--ease-spring), box-shadow 0.2s ease, background-color 0.18s ease, border-color 0.18s ease;
+    white-space: nowrap;
+  }
+  .btn:hover {
+    background: rgba(255, 255, 255, 0.96);
+    border-color: rgba(0, 122, 255, 0.30);
+    transform: translateY(-1px);
+  }
+  .btn:active {
+    transform: translateY(0) scale(0.985);
+  }
+  .btn.sm {
+    min-height: 36px;
+    padding: 0 13px;
+    font-size: 0.81rem;
+  }
+  .btn.primary {
+    background: linear-gradient(180deg, #1b8cff 0%, #007aff 100%);
+    border-color: rgba(0, 98, 214, 0.25);
+    color: #fff;
+    box-shadow: var(--shadow-primary);
+  }
+  .btn.primary:hover {
+    background: linear-gradient(180deg, #2e96ff 0%, #006ee6 100%);
+    color: #fff;
+  }
+  .btn.success {
+    background: linear-gradient(180deg, #34c759 0%, #249f46 100%);
+    border-color: rgba(24, 120, 50, 0.22);
+    color: #fff;
+    box-shadow: var(--shadow-success);
+  }
+  .btn.success:hover {
+    background: linear-gradient(180deg, #3cd062 0%, #1f913e 100%);
+    color: #fff;
+  }
+  .btn.warn {
+    background: linear-gradient(180deg, #ffab2e 0%, #f08300 100%);
+    border-color: rgba(180, 83, 9, 0.22);
+    color: #fff;
+    box-shadow: 0 8px 18px rgba(240, 131, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+  .btn.danger {
+    background: rgba(255, 59, 48, 0.10);
+    border-color: rgba(255, 59, 48, 0.22);
+    color: var(--red);
+    box-shadow: none;
+  }
+  .btn.danger:hover {
+    background: #ff3b30;
+    border-color: #ff3b30;
+    color: #fff;
+  }
+
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .mt8 { margin-top: 8px; }
+  .mt12 { margin-top: 12px; }
+  .mt14 { margin-top: 14px; }
+  .divider {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-hairline);
+  }
+
+  /* Quick Welcome Chips */
+  .chip-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .chip {
+    background: var(--glass-chip);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    color: var(--ink-secondary);
+    border-radius: var(--radius-pill);
+    padding: 6px 12px;
+    font-size: 0.79rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+  }
+  .chip:hover {
+    background: #fff;
+    border-color: rgba(0, 122, 255, 0.35);
+    color: var(--blue-deep);
+    transform: translateY(-1px);
+  }
+
+  /* Apple Segmented Control */
+  .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    padding: 4px;
+    border-radius: var(--radius-pill);
+    background: rgba(15, 23, 42, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+  }
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    min-height: 38px;
+    border-radius: var(--radius-pill);
+    font-size: 0.84rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    transition: all 0.22s var(--ease-spring);
+  }
+  .seg-btn:hover { color: var(--ink); }
+  .seg-btn.active {
+    background: rgba(255, 255, 255, 0.96);
+    color: var(--blue-deep);
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.09), 0 1px 2px rgba(15, 23, 42, 0.05);
+  }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+  }
+  @media (max-width: 600px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .kpi {
+    background: var(--glass-well);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 8px rgba(15, 23, 42, 0.03);
+    border-radius: 16px;
+    padding: 12px 8px;
+    text-align: center;
+  }
+  .kpi .v {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  .kpi .k {
+    font-size: 0.75rem;
+    color: var(--ink-muted);
+    margin-top: 2px;
+    font-weight: 500;
+  }
+
+  .hint-box {
+    margin-top: 12px;
+    font-size: 0.81rem;
+    color: var(--ink-secondary);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .speech-bubble {
+    margin-top: 10px;
+    padding: 11px 14px;
+    border-radius: 15px;
+    background: var(--glass-well-subtle);
+    border: 1px solid rgba(15, 23, 42, 0.07);
+    color: var(--ink);
+    font-size: 0.86rem;
+    line-height: 1.5;
+  }
+
+  /* Weather vs Indoor Comparison */
+  .compare-box {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 620px) {
+    .compare-box { grid-template-columns: 1fr; }
+  }
+  .metric-card {
+    border-radius: var(--radius-lg);
+    padding: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.90);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 4px 14px rgba(15, 23, 42, 0.04);
+  }
+  .metric-card.outdoor {
+    background: linear-gradient(145deg, rgba(224, 242, 254, 0.72) 0%, rgba(255, 255, 255, 0.70) 100%);
+  }
+  .metric-card.indoor {
+    background: linear-gradient(145deg, rgba(220, 252, 231, 0.65) 0%, rgba(255, 255, 255, 0.70) 100%);
+  }
+  .metric-label {
+    font-size: 0.79rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .metric-val {
+    font-size: 1.68rem;
+    font-weight: 700;
+    margin: 8px 0 6px;
+    color: var(--ink);
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+  }
+  .metric-meta {
+    font-size: 0.80rem;
+    color: var(--ink-secondary);
+    line-height: 1.45;
+  }
+
+  .status-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: var(--radius-pill);
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: var(--glass-well);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    color: var(--ink-secondary);
+  }
+  .status-tag.live { background: var(--green-soft); color: var(--green); border-color: rgba(30, 142, 62, 0.22); }
+  .status-tag.cached { background: var(--amber-soft); color: var(--amber); border-color: rgba(180, 83, 9, 0.24); }
+  .status-tag.night { background: rgba(88, 86, 214, 0.12); color: var(--indigo); border-color: rgba(88, 86, 214, 0.22); }
+
+  /* GL5528 Lux Meter & Sliders */
+  .lux-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 0.83rem;
+    color: var(--ink-secondary);
+    margin-bottom: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar-track {
+    position: relative;
+    height: 12px;
+    background: rgba(15, 23, 42, 0.08);
+    border-radius: var(--radius-pill);
+    overflow: hidden;
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.10);
+  }
+  .bar-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: var(--radius-pill);
+    background: linear-gradient(90deg, #38bdf8 0%, #fbbf24 55%, #6366f1 100%);
+    transition: width 0.35s var(--ease-spring);
+  }
+  .bar-threshold {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: rgba(29, 29, 31, 0.55);
+    left: 74.2%;
+    pointer-events: none;
+  }
+  .bar-scale {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: var(--ink-muted);
+    margin-top: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .slider-row {
+    display: grid;
+    grid-template-columns: 112px 1fr 48px;
+    gap: 12px;
+    align-items: center;
+    margin-top: 10px;
+    font-size: 0.86rem;
+    color: var(--ink-secondary);
+  }
+  .slider-row output, .slider-row span {
+    text-align: right;
+    font-weight: 700;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] {
+    padding: 0;
+    min-height: 28px;
+    border: none;
+    background: transparent;
+    accent-color: var(--blue);
+    box-shadow: none;
+  }
+  input[type="range"]:focus {
+    box-shadow: none;
+    background: transparent;
+  }
+
+  /* Schedules & Holidays */
+  .slot-item {
+    background: var(--glass-well);
+    border: 1px solid rgba(255, 255, 255, 0.88);
+    border-radius: 16px;
+    padding: 13px 14px;
+    margin-bottom: 10px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+  }
+  .slot-item:last-child { margin-bottom: 0; }
+  .slot-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 9px;
+  }
+  .slot-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    color: var(--ink);
+    font-size: 0.92rem;
+    cursor: pointer;
+  }
+  .check-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    color: var(--ink-secondary);
+    cursor: pointer;
+  }
+
+  .hol-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 250px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .hol-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--glass-well);
+    border: 1px solid rgba(15, 23, 42, 0.07);
+    border-radius: 13px;
+    padding: 9px 12px;
+    font-size: 0.85rem;
+    color: var(--ink);
+  }
+  .hol-row.today {
+    background: rgba(255, 247, 237, 0.90);
+    border-color: rgba(245, 158, 11, 0.45);
+  }
+  .hol-today-tag {
+    display: inline-block;
+    padding: 1px 7px;
+    margin-left: 5px;
+    border-radius: var(--radius-pill);
+    background: var(--amber-soft);
+    color: var(--amber);
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+
+  /* Timeline */
+  .timeline {
+    max-height: 380px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-right: 2px;
+  }
+  .evt {
+    background: var(--glass-well);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    border-left: 4px solid var(--blue);
+    border-radius: 14px;
+    padding: 12px 14px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+  }
+  .evt.cached {
+    border-left-color: var(--amber-dot);
+    background: rgba(255, 251, 235, 0.78);
+  }
+  .evt-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 0.77rem;
+    color: var(--ink-muted);
+    margin-bottom: 5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .evt-text {
+    font-size: 0.92rem;
+    color: var(--ink);
+    line-height: 1.5;
+  }
+  .empty-tip {
+    padding: 18px;
+    text-align: center;
+    border-radius: 14px;
+    background: var(--glass-well-subtle);
+    color: var(--ink-muted);
+    font-size: 0.87rem;
+  }
+
+  /* Floating Toast */
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: max(22px, env(safe-area-inset-bottom));
+    transform: translateX(-50%) translateY(12px);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 100;
+    background: rgba(29, 29, 31, 0.88);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    color: #fff;
+    padding: 10px 18px;
+    border-radius: var(--radius-pill);
+    font-size: 0.86rem;
+    font-weight: 500;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22);
+    transition: opacity 0.22s ease, transform 0.22s var(--ease-spring);
+  }
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+  #toast.err {
+    background: rgba(201, 42, 42, 0.94);
+  }
+
+  /* Mobile Polish */
+  @media (max-width: 640px) {
+    .wrap { padding: 12px 12px 24px; }
+    .topbar { top: 8px; padding: 12px 14px; border-radius: 20px; }
+    .card { padding: 16px; border-radius: 20px; }
+    .brand h1 { font-size: 1.05rem; }
+    .btn { min-height: 44px; }
+    .slider-row { grid-template-columns: 96px 1fr 44px; gap: 8px; }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .topbar, .card {
+      background: #ffffff;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      border-color: rgba(15, 23, 42, 0.14);
+    }
+    .metric-card.outdoor { background: #eff8ff; }
+    .metric-card.indoor { background: #f0fdf4; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="ambient-canvas" aria-hidden="true"></div>
+<div class="wrap">
+  <header class="topbar" aria-label="播报盒状态与快捷操作">
+    <div class="brand">
+      <div class="brand-orb" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+      </div>
+      <div>
+        <h1>TTS 天气 / 签到播报盒</h1>
+        <p>UniKnect Gen1 Pro · 4G Cat.1 原生中文 TTS 远程控制台</p>
+      </div>
+    </div>
+
+    <div class="top-controls">
+      <select id="deviceSelect" aria-label="选择设备" style="width:auto;min-width:132px;min-height:36px;padding:0 12px;border-radius:999px;font-size:0.83rem;font-weight:600;">
+        <option value="tts_box_01">tts_box_01</option>
+      </select>
+      <span class="pill-status"><span id="dotBroker" class="dot"></span><span id="txtBroker">MQTT 连接中</span></span>
+      <span class="pill-status"><span id="dotDev" class="dot"></span><span id="txtDev">等待设备</span></span>
+      <span class="pill-status" id="badgeSignal">4G --</span>
+      <span class="pill-status" id="badgeStorage">存储 --</span>
+      <button type="button" class="btn sm" id="btnAutoPoll" onclick="toggleAutoPoll()" aria-pressed="true" title="暂停或恢复每 3 秒自动同步">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+        <span id="txtAutoPoll">实时</span>
+      </button>
+      <button type="button" class="btn sm" onclick="sendCmd({cmd:'sync_time', ts: Math.floor(Date.now()/1000)})">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+        校时
+      </button>
+      <button type="button" class="btn sm" onclick="sendCmd({cmd:'status'})">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+        刷新
+      </button>
+      <button type="button" class="btn sm danger" onclick="sendCmd({cmd:'stop'})">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>
+        静音停止
+      </button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- 1. 远程欢迎词与即时播报 -->
+    <section class="card col-8" aria-labelledby="h-welcome">
+      <div class="card-head">
+        <h2 class="card-title" id="h-welcome">
+          <span class="icon-badge" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+          </span>
+          欢迎词与即时播报
+        </h2>
+        <span class="card-sub">4G MQTT 实时下发并持久化到设备存储</span>
+      </div>
+
+      <textarea id="welcomeInput" aria-label="欢迎词或临时播报文案" placeholder="输入欢迎词或签到祝福，例如：欢迎莅临参观指导，祝您今天心情愉快！"></textarea>
+      <div class="chip-bar" id="welcomeChips" aria-label="常用欢迎词快捷填充"></div>
+
+      <div class="row mt14">
+        <button type="button" class="btn primary" onclick="saveWelcome(true)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+          保存欢迎词并立即播报
+        </button>
+        <button type="button" class="btn" onclick="saveWelcome(false)">仅保存欢迎词</button>
+        <button type="button" class="btn success" onclick="speakNow()">临时插播</button>
+      </div>
+
+      <div class="row divider">
+        <input id="checkinUser" aria-label="访客或员工姓名" placeholder="员工或访客姓名（可选，如：张工）" style="max-width:240px;" />
+        <button type="button" class="btn success" onclick="triggerCheckin()">触发签到打卡播报</button>
+        <button type="button" class="btn" onclick="sendCmd({cmd:'replay'})">重播当前内容</button>
+      </div>
+    </section>
+
+    <!-- 2. 模式切换与设备状态 -->
+    <section class="card col-4" aria-labelledby="h-mode">
+      <div class="card-head">
+        <h2 class="card-title" id="h-mode">
+          <span class="icon-badge indigo" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
+          </span>
+          工作模式与统计
+        </h2>
+        <span class="card-sub">与物理长按 SW 同步</span>
+      </div>
+
+      <div class="segmented" role="group" aria-label="工作模式切换">
+        <button type="button" class="seg-btn" id="btnModeWeather" onclick="setMode('weather')">天气模式</button>
+        <button type="button" class="seg-btn" id="btnModeCheckin" onclick="setMode('checkin')">签到模式</button>
+        <button type="button" class="seg-btn" id="btnModeCombo" onclick="setMode('combo')">综合模式</button>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi"><div class="v" id="kpiPlay">0</div><div class="k">累计播报</div></div>
+        <div class="kpi"><div class="v" id="kpiCheckin">0</div><div class="k">签到打卡</div></div>
+        <div class="kpi"><div class="v" id="kpiTap">0</div><div class="k">敲击重播</div></div>
+        <div class="kpi"><div class="v" id="kpiVol">--</div><div class="k">当前音量</div></div>
+      </div>
+
+      <div class="hint-box">
+        <div>按键 SW：短按重播，长按 1.2 秒切换模式</div>
+        <div>机身交互：轻敲外壳触发 LIS2DH12 敲击重播</div>
+      </div>
+      <div id="lastSpeechBox" class="speech-bubble">最近播报：暂无</div>
+    </section>
+
+    <!-- 3. 室外天气与室内 AHT20 对比 -->
+    <section class="card col-6" aria-labelledby="h-weather">
+      <div class="card-head">
+        <h2 class="card-title" id="h-weather">
+          <span class="icon-badge" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
+          </span>
+          室外天气与室内 AHT20 对照
+        </h2>
+        <span id="weatherBadge" class="status-tag">等待同步</span>
+      </div>
+
+      <div class="compare-box">
+        <div class="metric-card outdoor">
+          <div class="metric-label"><span>室外实时天气 (Open-Meteo)</span><span id="outCity">--</span></div>
+          <div class="metric-val" id="outTemp">-- °C</div>
+          <div class="metric-meta" id="outMeta">等待设备拉取天气...</div>
+        </div>
+        <div class="metric-card indoor">
+          <div class="metric-label"><span>室内实测 (AHT20-F)</span><span>I2C 0x38</span></div>
+          <div class="metric-val" id="inTemp">-- °C</div>
+          <div class="metric-meta" id="inMeta">湿度：--%</div>
+        </div>
+      </div>
+
+      <div class="row mt14">
+        <select id="citySelect" aria-label="选择预设城市" style="width:auto;min-width:112px;"></select>
+        <input id="customCity" aria-label="城市名称" placeholder="城市名" style="width:94px;" />
+        <input id="customLat" aria-label="纬度" placeholder="纬度" style="width:96px;" />
+        <input id="customLon" aria-label="经度" placeholder="经度" style="width:98px;" />
+        <button type="button" class="btn primary sm" onclick="applyLocation()">切换城市并播报</button>
+      </div>
+
+      <div class="row mt12">
+        <button type="button" class="btn sm" onclick="sendCmd({cmd:'refresh_weather', play:true})">拉取最新天气并播报</button>
+        <button type="button" class="btn sm warn" id="btnSimOffline" onclick="toggleSimOffline()">演示断网播缓存旧天气</button>
+      </div>
+    </section>
+
+    <!-- 4. 光敏降音与音频参数 -->
+    <section class="card col-6" aria-labelledby="h-audio">
+      <div class="card-head">
+        <h2 class="card-title" id="h-audio">
+          <span class="icon-badge amber" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line></svg>
+          </span>
+          光敏夜降音与音频参数
+        </h2>
+        <span id="lightBadge" class="status-tag">等待采样</span>
+      </div>
+
+      <div class="lux-head">
+        <span>GL5528 分压 (AD5)：<strong id="luxVal">-- V</strong>（越暗电压越高）</span>
+        <span id="volStateTxt">--</span>
+      </div>
+      <div class="bar-track" aria-hidden="true">
+        <div id="luxBar" class="bar-fill"></div>
+        <div id="luxThresholdMark" class="bar-threshold"></div>
+      </div>
+      <div class="bar-scale">
+        <span>0.0V 强光</span>
+        <span id="luxThresholdLabel">暗态阈值 2.45V</span>
+        <span>3.3V 全暗</span>
+      </div>
+
+      <div class="slider-row">
+        <label for="daySpk">日间喇叭音量</label>
+        <input type="range" id="daySpk" min="0" max="5" step="1" value="4" oninput="syncSliders()" />
+        <span id="daySpkV">4/5</span>
+      </div>
+      <div class="slider-row">
+        <label for="nightSpk">夜间喇叭音量</label>
+        <input type="range" id="nightSpk" min="0" max="5" step="1" value="2" oninput="syncSliders()" />
+        <span id="nightSpkV">2/5</span>
+      </div>
+      <div class="slider-row">
+        <label for="ttsSpeed">TTS 播报语速</label>
+        <input type="range" id="ttsSpeed" min="10" max="100" step="5" value="50" oninput="syncSliders()" />
+        <span id="ttsSpeedV">50</span>
+      </div>
+
+      <div class="row mt14">
+        <label class="check-inline"><input type="checkbox" id="autoNightDim" checked /> 开启黑夜自动降音</label>
+        <label class="check-inline"><input type="checkbox" id="tapEnabled" checked /> 开启敲击重播</label>
+        <label class="check-inline" for="darkVOn">暗态阈值(V)
+          <input id="darkVOn" type="number" step="0.05" min="0.5" max="3.2" value="2.45" oninput="syncThresholdMark()" style="width:82px;min-height:36px;padding:4px 10px;" />
+        </label>
+      </div>
+      <div class="row mt12">
+        <button type="button" class="btn primary sm" onclick="saveAudio(true)">保存音频设置并试听</button>
+        <button type="button" class="btn sm" onclick="saveAudio(false)">仅保存参数</button>
+      </div>
+    </section>
+
+    <!-- 5. 多时段定时播报 -->
+    <section class="card col-7" aria-labelledby="h-sched">
+      <div class="card-head">
+        <h2 class="card-title" id="h-sched">
+          <span class="icon-badge green" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          </span>
+          多时段定时播报（到岗 / 午饭 / 下班）
+        </h2>
+        <button type="button" class="btn primary sm" onclick="saveSchedules()">下发全部时段计划</button>
+      </div>
+      <div id="schedulesList">
+        <div class="empty-tip">等待设备上报时段计划...</div>
+      </div>
+    </section>
+
+    <!-- 6. 当日节日祝福表 -->
+    <section class="card col-5" aria-labelledby="h-hol">
+      <div class="card-head">
+        <h2 class="card-title" id="h-hol">
+          <span class="icon-badge amber" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          </span>
+          公历节日祝福表
+        </h2>
+        <span id="todayHolidayBadge" class="card-sub">今日无匹配节日</span>
+      </div>
+      <div class="row">
+        <input id="holDate" aria-label="节日日期" placeholder="MM-DD" style="width:106px;" />
+        <input id="holText" aria-label="节日祝福语" placeholder="输入节日祝福文案" style="flex:1;min-width:140px;" />
+        <button type="button" class="btn sm" onclick="fillTodayDate()">填今天</button>
+        <button type="button" class="btn primary sm" onclick="addHoliday()">添加</button>
+      </div>
+      <div class="hol-list mt12" id="holidayList">
+        <div class="empty-tip">等待加载节日列表...</div>
+      </div>
+      <div class="row mt12">
+        <button type="button" class="btn primary sm" onclick="saveHolidays()">下发节日表到设备</button>
+      </div>
+    </section>
+
+    <!-- 7. 实时事件时间线 -->
+    <section class="card col-12" aria-labelledby="h-events">
+      <div class="card-head">
+        <h2 class="card-title" id="h-events">
+          <span class="icon-badge" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+          </span>
+          播报与签到事件时间线
+        </h2>
+        <span id="syncMeta" class="card-sub">每 3 秒自动同步遥测与语音历史</span>
+      </div>
+      <div class="timeline" id="eventsTimeline">
+        <div class="empty-tip">暂无播报记录，等待设备上线或通过上方按钮触发播报</div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+let currentDevice = 'tts_box_01';
+let latestState = null;
+let presets = { cities: [], welcomes: [] };
+let schedulesDraft = [];
+let holidaysDraft = {};
+let userEditingSchedules = false;
+let userEditingHolidays = false;
+let userEditingAudio = false;
+let autoPollEnabled = true;
+
+function apiUrl(path) {
+  const clean = String(path || '').replace(/^\/+/, '');
+  return './' + clean;
+}
+
+function esc(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function toast(msg, isErr = false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = isErr ? 'show err' : 'show';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => {
+    el.className = isErr ? 'err' : '';
+  }, 2800);
+}
+
+async function apiGet(path) {
+  const r = await fetch(apiUrl(path), { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return await r.json();
+}
+
+async function sendCmd(payload) {
+  try {
+    const r = await fetch(apiUrl('api/command'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_id: currentDevice, payload })
+    });
+    const d = await r.json();
+    if (d.ok) {
+      toast('指令已发送：' + payload.cmd);
+      setTimeout(refreshAll, 700);
+    } else {
+      toast('下发失败：' + (d.error || 'MQTT 未连接'), true);
+    }
+    return d;
+  } catch (e) {
+    toast('请求异常：' + e.message, true);
+  }
+}
+
+function toggleAutoPoll() {
+  autoPollEnabled = !autoPollEnabled;
+  const btn = document.getElementById('btnAutoPoll');
+  const txt = document.getElementById('txtAutoPoll');
+  btn.setAttribute('aria-pressed', autoPollEnabled ? 'true' : 'false');
+  txt.textContent = autoPollEnabled ? '实时' : '已暂停';
+  toast(autoPollEnabled ? '已恢复每 3 秒自动同步' : '已暂停自动刷新');
+  if (autoPollEnabled) refreshAll();
+}
+
+function syncSliders() {
+  userEditingAudio = true;
+  document.getElementById('daySpkV').textContent = document.getElementById('daySpk').value + '/5';
+  document.getElementById('nightSpkV').textContent = document.getElementById('nightSpk').value + '/5';
+  document.getElementById('ttsSpeedV').textContent = document.getElementById('ttsSpeed').value;
+}
+
+function syncThresholdMark() {
+  const v = parseFloat(document.getElementById('darkVOn').value);
+  if (isNaN(v)) return;
+  const pct = Math.min(98, Math.max(2, (v / 3.3) * 100));
+  document.getElementById('luxThresholdMark').style.left = pct.toFixed(1) + '%';
+  document.getElementById('luxThresholdLabel').textContent = '暗态阈值 ' + v.toFixed(2) + 'V';
+}
+
+function saveWelcome(play) {
+  const text = document.getElementById('welcomeInput').value.trim();
+  if (!text) return toast('请先输入欢迎词', true);
+  sendCmd({ cmd: 'set_welcome', text, play });
+}
+
+function speakNow() {
+  const text = document.getElementById('welcomeInput').value.trim();
+  if (!text) return toast('请先输入播报文案', true);
+  sendCmd({ cmd: 'speak', text });
+}
+
+function triggerCheckin() {
+  const user = document.getElementById('checkinUser').value.trim();
+  sendCmd({ cmd: 'checkin', user });
+}
+
+function setMode(mode) {
+  sendCmd({ cmd: 'set_mode', mode, play: true });
+}
+
+function applyLocation() {
+  const city = document.getElementById('customCity').value.trim();
+  const lat = parseFloat(document.getElementById('customLat').value);
+  const lon = parseFloat(document.getElementById('customLon').value);
+  if (!city || isNaN(lat) || isNaN(lon)) return toast('请输入完整城市名与经纬度', true);
+  sendCmd({ cmd: 'set_location', city, lat, lon, refresh: true, play: true });
+}
+
+function toggleSimOffline() {
+  const cur = latestState && latestState.sim_offline;
+  sendCmd({ cmd: 'simulate_offline', enabled: !cur, play: true });
+}
+
+function saveAudio(testPlay) {
+  const darkOn = parseFloat(document.getElementById('darkVOn').value) || 2.45;
+  const darkOff = Math.max(0.2, +(darkOn - 0.30).toFixed(2));
+  userEditingAudio = false;
+  syncThresholdMark();
+  sendCmd({
+    cmd: 'set_audio',
+    day_speaker_vol: parseInt(document.getElementById('daySpk').value, 10),
+    day_tts_vol: parseInt(document.getElementById('daySpk').value, 10) * 18 + 10,
+    night_speaker_vol: parseInt(document.getElementById('nightSpk').value, 10),
+    night_tts_vol: parseInt(document.getElementById('nightSpk').value, 10) * 18 + 10,
+    tts_speed: parseInt(document.getElementById('ttsSpeed').value, 10),
+    auto_night_dim: document.getElementById('autoNightDim').checked,
+    tap_enabled: document.getElementById('tapEnabled').checked,
+    dark_v_on: darkOn,
+    dark_v_off: darkOff,
+    test_play: testPlay
+  });
+}
+
+function renderSchedules() {
+  const box = document.getElementById('schedulesList');
+  if (!schedulesDraft.length) {
+    box.innerHTML = '<div class="empty-tip">等待设备上报时段计划...</div>';
+    return;
+  }
+  box.innerHTML = schedulesDraft.map((s, idx) => `
+    <div class="slot-item">
+      <div class="slot-head">
+        <label class="slot-label">
+          <input type="checkbox" ${s.enabled ? 'checked' : ''}
+            onchange="userEditingSchedules=true; schedulesDraft[${idx}].enabled=this.checked" />
+          <span>${esc(s.label || s.id)}</span>
+        </label>
+        <div class="row" style="gap:7px;">
+          <input type="number" aria-label="小时" min="0" max="23" value="${Number(s.hour) || 0}" style="width:64px;min-height:36px;padding:4px 8px;"
+            onchange="userEditingSchedules=true; schedulesDraft[${idx}].hour=parseInt(this.value,10)||0" />
+          <span>:</span>
+          <input type="number" aria-label="分钟" min="0" max="59" value="${String(Number(s.minute) || 0).padStart(2,'0')}" style="width:64px;min-height:36px;padding:4px 8px;"
+            onchange="userEditingSchedules=true; schedulesDraft[${idx}].minute=parseInt(this.value,10)||0" />
+          <label class="check-inline"><input type="checkbox" ${s.include_weather ? 'checked' : ''}
+            onchange="userEditingSchedules=true; schedulesDraft[${idx}].include_weather=this.checked" />含天气</label>
+          <label class="check-inline"><input type="checkbox" ${s.include_indoor ? 'checked' : ''}
+            onchange="userEditingSchedules=true; schedulesDraft[${idx}].include_indoor=this.checked" />含室内</label>
+          <button type="button" class="btn sm success" onclick="sendCmd({cmd:'trigger_slot', slot_id:'${esc(s.id)}'})">试播</button>
+        </div>
+      </div>
+      <input aria-label="时段播报文案" value="${esc(s.text || '')}"
+        onchange="userEditingSchedules=true; schedulesDraft[${idx}].text=this.value" />
+    </div>
+  `).join('');
+}
+
+function saveSchedules() {
+  userEditingSchedules = false;
+  sendCmd({ cmd: 'set_schedules', schedules: schedulesDraft });
+}
+
+function fillTodayDate() {
+  const now = new Date();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  document.getElementById('holDate').value = `${mm}-${dd}`;
+}
+
+function renderHolidays() {
+  const box = document.getElementById('holidayList');
+  const now = new Date();
+  const today = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const keys = Object.keys(holidaysDraft).sort();
+  if (!keys.length) {
+    box.innerHTML = '<div class="empty-tip">暂无节日祝福项</div>';
+    return;
+  }
+  box.innerHTML = keys.map(k => `
+    <div class="hol-row ${k === today ? 'today' : ''}">
+      <div><strong>${esc(k)}</strong>${k === today ? '<span class="hol-today-tag">今日</span>' : ''} · ${esc(holidaysDraft[k])}</div>
+      <button type="button" class="btn sm" aria-label="删除 ${esc(k)}" onclick="delHoliday('${esc(k)}')">删除</button>
+    </div>
+  `).join('');
+}
+
+function addHoliday() {
+  const d = document.getElementById('holDate').value.trim();
+  const t = document.getElementById('holText').value.trim();
+  if (!/^\d{2}-\d{2}$/.test(d) || !t) return toast('日期格式需为 MM-DD 且祝福语不能为空', true);
+  userEditingHolidays = true;
+  holidaysDraft[d] = t;
+  document.getElementById('holText').value = '';
+  renderHolidays();
+}
+
+function delHoliday(k) {
+  userEditingHolidays = true;
+  delete holidaysDraft[k];
+  renderHolidays();
+}
+
+function saveHolidays() {
+  userEditingHolidays = false;
+  sendCmd({ cmd: 'set_holidays', holidays: holidaysDraft });
+}
+
+async function initPresets() {
+  presets = await apiGet('api/presets');
+  const sel = document.getElementById('citySelect');
+  sel.innerHTML = presets.cities.map((c, i) => `<option value="${i}">${esc(c.city)}</option>`).join('');
+  sel.onchange = () => {
+    const c = presets.cities[sel.value];
+    if (c) {
+      document.getElementById('customCity').value = c.city;
+      document.getElementById('customLat').value = c.lat;
+      document.getElementById('customLon').value = c.lon;
+    }
+  };
+  sel.onchange();
+
+  const chips = document.getElementById('welcomeChips');
+  chips.innerHTML = presets.welcomes.map((w, i) =>
+    `<button type="button" class="chip" data-idx="${i}">${esc(w)}</button>`
+  ).join('');
+  chips.querySelectorAll('.chip').forEach(btn => {
+    btn.onclick = () => {
+      const idx = Number(btn.getAttribute('data-idx'));
+      if (presets.welcomes[idx]) document.getElementById('welcomeInput').value = presets.welcomes[idx];
+    };
+  });
+}
+
+function updateStateUI(data) {
+  const mqttOk = data.mqtt && data.mqtt.connected;
+  document.getElementById('dotBroker').className = 'dot ' + (mqttOk ? 'ok' : 'err');
+  document.getElementById('txtBroker').textContent = mqttOk ? 'MQTT 已连接' : 'MQTT 未连接';
+
+  const st = data.state;
+  latestState = st;
+  if (!st) {
+    document.getElementById('dotDev').className = 'dot warn';
+    document.getElementById('txtDev').textContent = '等待设备上线';
+    return;
+  }
+
+  const reachable = st._cms_reachable;
+  document.getElementById('dotDev').className = 'dot ' + (reachable ? (st.online ? 'ok' : 'warn') : 'err');
+  document.getElementById('txtDev').textContent = reachable
+    ? (st.online ? `在线 (${st._cms_age_s}s前)` : '模拟离线中')
+    : `失联 (${st._cms_age_s}s前)`;
+
+  document.getElementById('badgeSignal').textContent = st.rsrp != null
+    ? `4G ${st.rsrp}dBm / SINR ${st.sinr_db ?? '--'}dB` : '4G --';
+  document.getElementById('badgeStorage').textContent = st.storage
+    ? `存储 ${st.storage.media}` : '存储 --';
+
+  ['weather', 'checkin', 'combo'].forEach(m => {
+    const id = 'btnMode' + m.charAt(0).toUpperCase() + m.slice(1);
+    document.getElementById(id).classList.toggle('active', st.mode === m);
+  });
+
+  const aud = st.audio || {};
+  document.getElementById('kpiPlay').textContent = aud.play_count ?? 0;
+  document.getElementById('kpiCheckin').textContent = st.checkin_count ?? 0;
+  document.getElementById('kpiTap').textContent = st.tap_count ?? 0;
+  document.getElementById('kpiVol').textContent = `${aud.speaker_vol ?? '--'}/5`;
+  document.getElementById('lastSpeechBox').textContent = '最近播报：' + (st.last_speech || '暂无');
+
+  const wInput = document.getElementById('welcomeInput');
+  if (document.activeElement !== wInput && !wInput.value && st.welcome_text) {
+    wInput.value = st.welcome_text;
+  }
+
+  const w = st.weather;
+  const wb = document.getElementById('weatherBadge');
+  if (st.weather_cached) {
+    wb.textContent = '离线缓存天气';
+    wb.className = 'status-tag cached';
+  } else if (w) {
+    wb.textContent = '实时在线天气';
+    wb.className = 'status-tag live';
+  } else {
+    wb.textContent = '暂无天气';
+    wb.className = 'status-tag';
+  }
+  document.getElementById('outCity').textContent = st.city || '--';
+  if (w) {
+    document.getElementById('outTemp').textContent = `${w.temp ?? '--'} °C · ${w.weather_text || ''}`;
+    document.getElementById('outMeta').textContent =
+      `今日 ${w.temp_min ?? '--'}~${w.temp_max ?? '--'}°C · 湿度 ${w.humi ?? '--'}% · 风速 ${w.wind_kmh ?? '--'} km/h · 采集 ${w.fetched_local || w.obs_time || '--'}`;
+  }
+  document.getElementById('inTemp').textContent = st.indoor_temp != null ? `${st.indoor_temp} °C` : '-- °C';
+  document.getElementById('inMeta').textContent =
+    `相对湿度 ${st.indoor_humi != null ? st.indoor_humi + '%' : '--'} · 设备时间 ${st.local_time || '--'}`;
+
+  const simBtn = document.getElementById('btnSimOffline');
+  simBtn.textContent = st.sim_offline ? '恢复在线联网拉天气' : '演示断网播缓存旧天气';
+  simBtn.className = st.sim_offline ? 'btn sm success' : 'btn sm warn';
+
+  const lux = st.lux_v;
+  document.getElementById('luxVal').textContent = lux != null ? `${lux.toFixed(2)} V` : '-- V';
+  document.getElementById('luxBar').style.width = lux != null ? `${Math.min(100, Math.max(0, (lux / 3.3) * 100)).toFixed(0)}%` : '0%';
+  const lb = document.getElementById('lightBadge');
+  lb.textContent = st.is_dark ? '暗环境 · 夜间降音' : '明亮环境 · 日间正常';
+  lb.className = st.is_dark ? 'status-tag night' : 'status-tag live';
+  document.getElementById('volStateTxt').textContent = aud.night_vol
+    ? `夜间柔和 (${aud.speaker_vol}/5)` : `日间正常 (${aud.speaker_vol}/5)`;
+
+  if (!userEditingAudio) {
+    if (aud.day_speaker_vol != null) document.getElementById('daySpk').value = aud.day_speaker_vol;
+    if (aud.night_speaker_vol != null) document.getElementById('nightSpk').value = aud.night_speaker_vol;
+    if (aud.tts_speed != null) document.getElementById('ttsSpeed').value = aud.tts_speed;
+    document.getElementById('autoNightDim').checked = aud.auto_night_dim !== false;
+    document.getElementById('tapEnabled').checked = st.tap_enabled !== false;
+    if (aud.dark_v_on != null) document.getElementById('darkVOn').value = aud.dark_v_on;
+    document.getElementById('daySpkV').textContent = document.getElementById('daySpk').value + '/5';
+    document.getElementById('nightSpkV').textContent = document.getElementById('nightSpk').value + '/5';
+    document.getElementById('ttsSpeedV').textContent = document.getElementById('ttsSpeed').value;
+    syncThresholdMark();
+  }
+
+  if (!userEditingSchedules && Array.isArray(st.schedules)) {
+    schedulesDraft = JSON.parse(JSON.stringify(st.schedules));
+    renderSchedules();
+  }
+  if (!userEditingHolidays && st.holidays && typeof st.holidays === 'object') {
+    holidaysDraft = Object.assign({}, st.holidays);
+    renderHolidays();
+  }
+  document.getElementById('todayHolidayBadge').textContent =
+    st.today_holiday ? ('今日命中：' + st.today_holiday) : '今日无匹配节日';
+}
+
+function renderEvents(events) {
+  const box = document.getElementById('eventsTimeline');
+  if (!events || !events.length) return;
+  box.innerHTML = events.map(e => `
+    <div class="evt ${e.cached_weather ? 'cached' : ''}">
+      <div class="evt-meta">
+        <span>时间 ${esc(e.local_time || new Date(e.recv_ts * 1000).toLocaleString())}</span>
+        <span>触发 <strong>${esc(e.trigger || 'manual')}</strong></span>
+        <span>模式 ${esc(e.mode || '--')}</span>
+        <span>音量 ${esc(e.spk_vol)}/5 ${e.night_vol ? '夜间' : '日间'}</span>
+        ${e.cached_weather ? '<span style="color:var(--amber);font-weight:600;">离线缓存天气</span>' : ''}
+      </div>
+      <div class="evt-text">${esc(e.text || '')}</div>
+    </div>
+  `).join('');
+}
+
+async function refreshAll() {
+  try {
+    const devRes = await apiGet('api/devices');
+    const sel = document.getElementById('deviceSelect');
+    const devs = devRes.devices || [];
+    if (devs.length) {
+      const ids = devs.map(d => d.device_id);
+      if (!ids.includes(currentDevice)) currentDevice = ids[0];
+      sel.innerHTML = ids.map(id => `<option value="${esc(id)}" ${id === currentDevice ? 'selected' : ''}>${esc(id)}</option>`).join('');
+    } else if (!sel.options.length) {
+      sel.innerHTML = `<option value="${esc(currentDevice)}">${esc(currentDevice)}</option>`;
+    }
+
+    const stRes = await apiGet('api/state?device_id=' + encodeURIComponent(currentDevice));
+    updateStateUI(stRes);
+
+    const evRes = await apiGet('api/events?device_id=' + encodeURIComponent(currentDevice) + '&limit=30');
+    renderEvents(evRes.events);
+
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    document.getElementById('syncMeta').textContent = `最近同步 ${hh}:${mm}:${ss} · 每 3 秒自动更新`;
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+document.getElementById('deviceSelect').onchange = (e) => {
+  currentDevice = e.target.value;
+  userEditingSchedules = false;
+  userEditingHolidays = false;
+  userEditingAudio = false;
+  refreshAll();
+};
+
+syncThresholdMark();
+initPresets().then(() => {
+  refreshAll();
+  setInterval(() => {
+    if (autoPollEnabled && !document.hidden) refreshAll();
+  }, 3000);
+}).catch(e => {
+  console.error(e);
+  toast('初始化预设失败，请刷新重试', true);
+});
+</script>
+</body>
+</html>

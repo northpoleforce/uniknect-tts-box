@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install host dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Python syntax check
+        run: |
+          python -m py_compile \
+            micropython/tts_box/*.py \
+            server/*.py \
+            tools/*.py \
+            tests/test_tts_box.py
+
+      - name: Frontend inline JS syntax check
+        run: |
+          python - <<'PY'
+          import os, re, subprocess, tempfile
+          html = open("web/tts_box.html", encoding="utf-8").read()
+          blocks = re.findall(r"<script(?:\s[^>]*)?>([\s\S]*?)</script>", html, flags=re.I)
+          with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as tf:
+              tf.write("\n".join(blocks))
+              path = tf.name
+          try:
+              subprocess.run(["node", "--check", path], check=True)
+          finally:
+              os.remove(path)
+          PY
+
+      - name: Run pytest suite
+        run: python -m pytest -v tests/test_tts_box.py
+
+      - name: Run CMS HTTP smoke check
+        run: |
+          python - <<'PY'
+          import json, sys, threading, urllib.request
+          sys.path.insert(0, "server")
+          from tts_cms_server import create_server
+
+          httpd, bridge, store = create_server(host="127.0.0.1", port=0, db_path=":memory:", enable_mqtt=False)
+          port = httpd.server_address[1]
+          threading.Thread(target=httpd.serve_forever, daemon=True).start()
+          try:
+              with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as r:
+                  body = r.read().decode("utf-8")
+                  assert r.status == 200 and "TTS 天气" in body
+              with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as r:
+                  assert json.loads(r.read().decode("utf-8"))["ok"] is True
+              with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/presets", timeout=5) as r:
+                  pr = json.loads(r.read().decode("utf-8"))
+                  assert len(pr["cities"]) >= 5 and len(pr["welcomes"]) >= 3
+              print("CMS HTTP smoke check passed")
+          finally:
+              httpd.shutdown()
+              httpd.server_close()
+              bridge.stop()
+              store.close()
+          PY
