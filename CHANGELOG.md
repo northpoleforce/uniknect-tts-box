@@ -2,6 +2,15 @@
 
 本项目按时间记录主要功能发布与固件修复。
 
+## v1.1.0（2026-12-11）
+
+### 安全与部署加固
+
+- `server/tts_cms_server.py` 与 `scripts/tts_box.sh` 默认监听收紧为 `127.0.0.1`；移除通配 CORS 响应头，`OPTIONS` 改为 `405`，补充安全响应头、`Content-Type: application/json`、请求体大小上限与 JSON 对象校验。
+- `web/tts_box.html` 移除时段计划与节日祝福列表中的动态 `onclick`/`onchange` 拼接，改为 `data-*` 与 `addEventListener` 绑定，阻断存储型 XSS。
+- `scripts/deploy_tts_box_cloud.sh` 改为强制显式指定 `extra-broker`（`host:port` 或 `none`），共存代理片段拒绝非 HTTPS 请求。
+- 新增 `tests/test_cloud_deploy_safety.py` 与 `tests/test_http_security.py`（含前端 XSS 回归测试），并全量接入 `tools/verify_tts_box.py` 与 GitHub Actions CI。
+
 ## v1.0.0（2026-12-11）
 
 首个独立开源版本，覆盖 STM32 + EC200U 设备端固件、零依赖远程 CMS 后端、浅色液态玻璃 Web 控制台、自动化刷机与验收脚本及完整分主题文档。

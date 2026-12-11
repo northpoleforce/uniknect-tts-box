@@ -1198,30 +1198,56 @@ function renderSchedules() {
     return;
   }
   box.innerHTML = schedulesDraft.map((s, idx) => `
-    <div class="slot-item">
+    <div class="slot-item" data-slot-idx="${idx}">
       <div class="slot-head">
         <label class="slot-label">
-          <input type="checkbox" ${s.enabled ? 'checked' : ''}
-            onchange="userEditingSchedules=true; schedulesDraft[${idx}].enabled=this.checked" />
+          <input type="checkbox" class="slot-enabled" ${s.enabled ? 'checked' : ''} />
           <span>${esc(s.label || s.id)}</span>
         </label>
         <div class="row" style="gap:7px;">
-          <input type="number" aria-label="小时" min="0" max="23" value="${Number(s.hour) || 0}" style="width:64px;min-height:36px;padding:4px 8px;"
-            onchange="userEditingSchedules=true; schedulesDraft[${idx}].hour=parseInt(this.value,10)||0" />
+          <input type="number" class="slot-hour" aria-label="小时" min="0" max="23" value="${Number(s.hour) || 0}" style="width:64px;min-height:36px;padding:4px 8px;" />
           <span>:</span>
-          <input type="number" aria-label="分钟" min="0" max="59" value="${String(Number(s.minute) || 0).padStart(2,'0')}" style="width:64px;min-height:36px;padding:4px 8px;"
-            onchange="userEditingSchedules=true; schedulesDraft[${idx}].minute=parseInt(this.value,10)||0" />
-          <label class="check-inline"><input type="checkbox" ${s.include_weather ? 'checked' : ''}
-            onchange="userEditingSchedules=true; schedulesDraft[${idx}].include_weather=this.checked" />含天气</label>
-          <label class="check-inline"><input type="checkbox" ${s.include_indoor ? 'checked' : ''}
-            onchange="userEditingSchedules=true; schedulesDraft[${idx}].include_indoor=this.checked" />含室内</label>
-          <button type="button" class="btn sm success" onclick="sendCmd({cmd:'trigger_slot', slot_id:'${esc(s.id)}'})">试播</button>
+          <input type="number" class="slot-minute" aria-label="分钟" min="0" max="59" value="${String(Number(s.minute) || 0).padStart(2,'0')}" style="width:64px;min-height:36px;padding:4px 8px;" />
+          <label class="check-inline"><input type="checkbox" class="slot-weather" ${s.include_weather ? 'checked' : ''} />含天气</label>
+          <label class="check-inline"><input type="checkbox" class="slot-indoor" ${s.include_indoor ? 'checked' : ''} />含室内</label>
+          <button type="button" class="btn sm success slot-trigger">试播</button>
         </div>
       </div>
-      <input aria-label="时段播报文案" value="${esc(s.text || '')}"
-        onchange="userEditingSchedules=true; schedulesDraft[${idx}].text=this.value" />
+      <input class="slot-text" aria-label="时段播报文案" value="${esc(s.text || '')}" />
     </div>
   `).join('');
+  box.querySelectorAll('.slot-item').forEach(item => {
+    const idx = Number(item.dataset.slotIdx);
+    const slot = schedulesDraft[idx];
+    if (!slot) return;
+    item.querySelector('.slot-enabled').addEventListener('change', e => {
+      userEditingSchedules = true;
+      slot.enabled = e.target.checked;
+    });
+    item.querySelector('.slot-hour').addEventListener('change', e => {
+      userEditingSchedules = true;
+      slot.hour = parseInt(e.target.value, 10) || 0;
+    });
+    item.querySelector('.slot-minute').addEventListener('change', e => {
+      userEditingSchedules = true;
+      slot.minute = parseInt(e.target.value, 10) || 0;
+    });
+    item.querySelector('.slot-weather').addEventListener('change', e => {
+      userEditingSchedules = true;
+      slot.include_weather = e.target.checked;
+    });
+    item.querySelector('.slot-indoor').addEventListener('change', e => {
+      userEditingSchedules = true;
+      slot.include_indoor = e.target.checked;
+    });
+    item.querySelector('.slot-text').addEventListener('change', e => {
+      userEditingSchedules = true;
+      slot.text = e.target.value;
+    });
+    item.querySelector('.slot-trigger').addEventListener('click', () => {
+      sendCmd({ cmd: 'trigger_slot', slot_id: String(slot.id ?? '') });
+    });
+  });
 }
 
 function saveSchedules() {
@@ -1245,12 +1271,17 @@ function renderHolidays() {
     box.innerHTML = '<div class="empty-tip">暂无节日祝福项</div>';
     return;
   }
-  box.innerHTML = keys.map(k => `
-    <div class="hol-row ${k === today ? 'today' : ''}">
+  box.innerHTML = keys.map((k, idx) => `
+    <div class="hol-row ${k === today ? 'today' : ''}" data-hol-idx="${idx}">
       <div><strong>${esc(k)}</strong>${k === today ? '<span class="hol-today-tag">今日</span>' : ''} · ${esc(holidaysDraft[k])}</div>
-      <button type="button" class="btn sm" aria-label="删除 ${esc(k)}" onclick="delHoliday('${esc(k)}')">删除</button>
+      <button type="button" class="btn sm hol-del" aria-label="删除 ${esc(k)}">删除</button>
     </div>
   `).join('');
+  box.querySelectorAll('.hol-row').forEach(row => {
+    const k = keys[Number(row.dataset.holIdx)];
+    if (k === undefined) return;
+    row.querySelector('.hol-del').addEventListener('click', () => delHoliday(k));
+  });
 }
 
 function addHoliday() {

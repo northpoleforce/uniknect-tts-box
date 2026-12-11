@@ -4,19 +4,18 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REMOTE_HOST="${1:-${TTS_SSH_HOST:-}}"
 HTTPS_DOMAIN="${2:-${TTS_HTTPS_DOMAIN:-}}"
-EXTRA_BROKER="${3:-${TTS_EXTRA_BROKER:-broker.emqx.io:1883}}"
+EXTRA_BROKER="${3:-${TTS_EXTRA_BROKER:-}}"
 
 if [[ -z "$REMOTE_HOST" || -z "$HTTPS_DOMAIN" ]]; then
   cat <<EOF
-用法: $0 <ssh-host> <https-domain> [extra-broker]
+用法: $0 <ssh-host> <https-domain> <extra-broker>
 
 示例:
-  $0 my-vps tts.example.com
-  $0 root@203.0.113.10 203-0-113-10.sslip.io broker.emqx.io:1883
   $0 my-vps tts.example.com none
+  $0 root@203.0.113.10 203-0-113-10.sslip.io private-broker.example:1883
 
 也可通过环境变量传入:
-  TTS_SSH_HOST=my-vps TTS_HTTPS_DOMAIN=tts.example.com $0
+  TTS_SSH_HOST=my-vps TTS_HTTPS_DOMAIN=tts.example.com TTS_EXTRA_BROKER=none $0
 
 说明:
   本脚本将服务独立安装到远端 /opt/quectel-tts-box，监听 127.0.0.1:8089，
@@ -33,6 +32,12 @@ BIND_PORT="${TTS_CLOUD_PORT:-8089}"
 PUBLIC_URL="https://${HTTPS_DOMAIN}/tts/"
 
 echo "=== 部署 TTS 播报盒 HTTPS 共存控制台 -> ${REMOTE_HOST} (${PUBLIC_URL}) ==="
+
+# 每次部署都要求明确选择，避免既有设备因默认值变化而断联。
+if [[ "$EXTRA_BROKER" != "none" && ! "$EXTRA_BROKER" =~ ^[a-zA-Z0-9._-]+:[0-9]+$ ]]; then
+  echo "[ERROR] 必须显式指定 extra-broker 为 host:port 或 none；先核对既有设备的 Broker" >&2
+  exit 1
+fi
 
 # 1. 部署前本地静态语法校验
 python3 -m py_compile \
@@ -148,6 +153,7 @@ location = /tts {
 }
 
 location ^~ /tts/ {
+    if (\$scheme != https) { return 403; }
     proxy_pass http://${BIND_HOST}:${BIND_PORT}/;
     proxy_http_version 1.1;
     proxy_set_header Host \$host;

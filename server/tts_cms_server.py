@@ -225,8 +225,11 @@ def make_handler(bridge):
             body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             self.wfile.write(body)
 
@@ -236,6 +239,9 @@ def make_handler(bridge):
                     data = f.read()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("Referrer-Policy", "no-referrer")
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Cache-Control", "no-cache")
                 self.end_headers()
@@ -251,17 +257,13 @@ def make_handler(bridge):
             if parsed.path in ("/api/health", "/api/devices", "/api/state", "/api/events", "/api/presets"):
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Access-Control-Allow-Origin", "*")
                 self.end_headers()
                 return
             self.send_response(404)
             self.end_headers()
 
         def do_OPTIONS(self):
-            self.send_response(204)
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_response(405)
             self.end_headers()
 
         def do_GET(self):
@@ -335,12 +337,22 @@ def make_handler(bridge):
 
         def do_POST(self):
             parsed = urlparse(self.path)
-            length = int(self.headers.get("Content-Length", "0") or 0)
+            content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if content_type != "application/json":
+                return self._send_json(415, {"ok": False, "error": "Content-Type must be application/json"})
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+            except ValueError:
+                return self._send_json(400, {"ok": False, "error": "invalid Content-Length"})
+            if length < 0 or length > 65536:
+                return self._send_json(413, {"ok": False, "error": "request body too large"})
             raw = self.rfile.read(length) if length > 0 else b"{}"
             try:
                 body = json.loads(raw.decode("utf-8"))
             except Exception as e:
                 return self._send_json(400, {"ok": False, "error": f"invalid json: {e}"})
+            if not isinstance(body, dict):
+                return self._send_json(400, {"ok": False, "error": "JSON object required"})
 
             if parsed.path == "/api/command":
                 dev = str(body.get("device_id") or "tts_box_01").strip()
@@ -357,7 +369,7 @@ def make_handler(bridge):
 
 
 def create_server(
-    host="0.0.0.0",
+    host="127.0.0.1",
     port=8089,
     db_path="tts_cms.db",
     broker="broker.emqx.io",
@@ -384,7 +396,7 @@ def create_server(
 
 def main():
     parser = argparse.ArgumentParser(description="UniKnect TTS 天气/签到播报盒 远程 CMS 控制台后端")
-    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8089)
     parser.add_argument("--db", default=os.path.join(SERVER_DIR, "tts_cms.db"))
     parser.add_argument("--broker", default="broker.emqx.io")

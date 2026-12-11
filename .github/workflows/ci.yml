@@ -32,7 +32,7 @@ jobs:
             micropython/tts_box/*.py \
             server/*.py \
             tools/*.py \
-            tests/test_tts_box.py
+            tests/*.py
 
       - name: Frontend inline JS syntax check
         run: |
@@ -49,8 +49,11 @@ jobs:
               os.remove(path)
           PY
 
+      - name: Shell script syntax check
+        run: bash -n scripts/*.sh
+
       - name: Run pytest suite
-        run: python -m pytest -v tests/test_tts_box.py
+        run: python -m pytest -v tests
 
       - name: Run CMS HTTP smoke check
         run: |

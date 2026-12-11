@@ -62,9 +62,9 @@ def check_software(report, broker, mqtt_port):
     else:
         report.add("工程文件完整性", "PASS", f"全部 {len(expected)} 个核心文件齐全")
 
-    # 2. 运行 pytest 全套测试
+    # 2. 运行 pytest 全套测试（含安全回归）
     proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "tests/test_tts_box.py"],
+        [sys.executable, "-m", "pytest", "-q", "tests"],
         cwd=ROOT,
         capture_output=True,
         text=True,

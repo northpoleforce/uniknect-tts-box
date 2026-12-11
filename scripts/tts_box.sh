@@ -6,14 +6,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORT="${TTS_PORT:-/dev/ttyACM0}"
 BAUD="${TTS_BAUD:-115200}"
-CMS_HOST="${TTS_CMS_HOST:-0.0.0.0}"
+CMS_HOST="${TTS_CMS_HOST:-127.0.0.1}"
 CMS_PORT="${TTS_CMS_PORT:-8089}"
 MQTT_BROKER="${TTS_MQTT_BROKER:-broker.emqx.io}"
 MQTT_PORT="${TTS_MQTT_PORT:-1883}"
-
-get_lan_ip() {
-  hostname -I 2>/dev/null | awk '{print $1}' || echo "127.0.0.1"
-}
 
 usage() {
   cat <<EOF
@@ -32,7 +28,7 @@ UniKnect TTS 天气/签到播报盒 一键运维脚本
   doctor            环境、串口权限、Python 依赖与 MQTT 连通性一键诊断
 
 常用环境变量（可按需覆盖）:
-  TTS_PORT=/dev/ttyACM0   TTS_CMS_PORT=8089   TTS_MQTT_BROKER=broker.emqx.io
+  TTS_PORT=/dev/ttyACM0   TTS_CMS_HOST=127.0.0.1   TTS_CMS_PORT=8089   TTS_MQTT_BROKER=broker.emqx.io
 
 示例:
   ./scripts/tts_box.sh up
@@ -90,11 +86,9 @@ cmd_flash() {
 }
 
 cmd_start() {
-  local lan_ip
-  lan_ip="$(get_lan_ip)"
   echo "=== [CMS] 启动远程 CMS 控制台 ==="
-  echo "  电脑访问: http://127.0.0.1:${CMS_PORT}"
-  echo "  手机访问: http://${lan_ip}:${CMS_PORT}  (手机与电脑在同一局域网下直接打开)"
+  echo "  监听地址: ${CMS_HOST}:${CMS_PORT}"
+  echo "  控制台没有内建认证；非回环监听前请设置访问控制。"
   echo "  MQTT配置: ${MQTT_BROKER}:${MQTT_PORT}"
   echo "  按 Ctrl-C 停止服务"
   exec python3 "${ROOT_DIR}/server/tts_cms_server.py" \
@@ -141,10 +135,9 @@ PY
 }
 
 cmd_sim() {
-  local lan_ip
-  lan_ip="$(get_lan_ip)"
   echo "=== [SIM] 无硬件一键演示模式（CMS + 虚拟 TTS 播报盒）==="
-  echo "  控制台地址: http://127.0.0.1:${CMS_PORT} (局域网: http://${lan_ip}:${CMS_PORT})"
+  echo "  监听地址: ${CMS_HOST}:${CMS_PORT}"
+  echo "  控制台没有内建认证；非回环监听前请设置访问控制。"
   python3 "${ROOT_DIR}/server/tts_cms_server.py" \
     --host "${CMS_HOST}" \
     --port "${CMS_PORT}" \
